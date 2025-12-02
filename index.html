@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>LILIK互動中文寫字教室 (獎勵版)</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
+
+    <style>
+        /* --- 全局設定 --- */
+        body {
+            margin: 0;
+            padding: 20px 0;
+            font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+            background-color: #f4f7f6;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            min-height: 100vh;
+            overflow-y: auto;
+        }
+
+        /* --- 輸入與獎勵區 --- */
+        .header-controls {
+            width: 90%;
+            max-width: 340px;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #fff;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        #pinyin-display {
+            font-size: 1.8rem;
+            color: #3498db;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        
+        /* --- 獎勵顯示樣式 --- */
+        .reward-area {
+            background-color: #f1c40f; /* 金色背景 */
+            color: #8e44ad;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+
+        #char-input {
+            padding: 8px;
+            font-size: 1rem;
+            width: 150px;
+            text-align: center;
+            border: 2px solid #ccc;
+            border-radius: 5px;
+        }
+
+        /* --- 寫字區域容器 --- */
+        .writer-container {
+            background-color: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            padding: 20px;
+            position: relative;
+        }
+
+        #character-target-div {
+            touch-action: none; 
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            background: 
+                linear-gradient(to right, transparent 49.5%, #ffe0e0 49.5%, #ffe0e0 50.5%, transparent 50.5%),
+                linear-gradient(to bottom, transparent 49.5%, #ffe0e0 49.5%, #ffe0e0 50.5%, transparent 50.5%),
+                linear-gradient(45deg, transparent 49.5%, #ffe0e0 49.5%, #ffe0e0 50.5%, transparent 50.5%),
+                linear-gradient(-45deg, transparent 49.5%, #ffe0e0 49.5%, #ffe0e0 50.5%, transparent 50.5%);
+            background-color: #fff;
+            background-size: 100% 100%;
+        }
+
+        /* --- 狀態顯示區與按鈕區 (美化) --- */
+        #status-message {
+            margin-top: 15px;
+            height: 30px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #555;
+            text-align: center;
+        }
+
+        .controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap; 
+            justify-content: center;
+            max-width: 400px;
+        }
+
+        button {
+            padding: 10px 18px;
+            font-size: 0.95rem;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        button:active { transform: scale(0.95); }
+
+        .btn-animate { background-color: #f39c12; color: white; }
+        .btn-quiz { background-color: #2ecc71; color: white; }
+        .btn-reset { background-color: #e74c3c; color: white; }
+        .btn-action { background-color: #3498db; color: white; }
+        .btn-clear { background-color: #8e44ad; color: white; }
+
+        /* --- 金幣動畫 CSS (簡單版) --- */
+        @keyframes coinFly {
+            0% { opacity: 1; transform: translate(0, 0) scale(1); }
+            100% { opacity: 0; transform: translate(50px, -100px) scale(0.5); }
+        }
+
+        .coin-animation {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            margin-left: -15px; /* 居中 */
+            margin-top: -15px;
+            width: 30px;
+            height: 30px;
+            background-color: gold;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #e67e22;
+            box-shadow: 0 0 5px rgba(0,0,0,0.5);
+            animation: coinFly 1s ease-out forwards;
+            pointer-events: none; /* 讓它不影響點擊 */
+            z-index: 100;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="header-controls">
+        <div class="reward-area">
+            💰 累計獎勵：<span id="reward-amount">0.00</span> 元
+        </div>
+
+        <h2>當前題目：<span id="current-char-display" style="color:#e74c3c;">學</span></h2>
+        
+        <div id="pinyin-display">xué</div>
+
+        <p>
+            <input type="text" id="char-input" placeholder="輸入單一漢字" maxlength="1">
+            <button class="btn-action" onclick="loadInputCharacter()">輸入題目</button>
+        </p>
+        <button class="btn-action" onclick="getRandomCharacter()">🎲 隨機題目</button>
+    </div>
+
+    <div class="writer-container">
+        <div id="character-target-div"></div>
+        
+        <div id="coin-area"></div> 
+
+        <div id="status-message">載入中...</div>
+    </div>
+
+    <div class="controls">
+        <button class="btn-action" onclick="speakCharacter()">🔊 朗讀發音</button>
+        <button class="btn-animate" onclick="animateCharacter()">👀 看筆順</button>
+        <button class="btn-quiz" onclick="startQuiz()">✍️ 開始寫</button>
+        <button class="btn-reset" onclick="resetWriter()">🔄 清除</button>
+        <button class="btn-clear" id="clear-button" onclick="clearReward()">💸 結清 (0/3)</button>
+    </div>
+
+    <script>
+        // --- 1. 漢字及拼音數據庫 ---
+        // --- 1. 漢字及拼音數據庫 (共 208 個字) ---
+const CHARACTER_SET = [
+    { char: '學', pinyin: 'xué' },
+    { char: '愛', pinyin: 'ài' },
+    { char: '朋', pinyin: 'péng' },
+    { char: '火', pinyin: 'huǒ' },
+    { char: '水', pinyin: 'shuǐ' },
+    { char: '大', pinyin: 'dà' },
+    { char: '人', pinyin: 'rén' },
+    { char: '日', pinyin: 'rì' },
+    { char: '永', pinyin: 'yǒng' },
+    { char: '麗', pinyin: 'li' },
+    { char: '立', pinyin: 'li' },
+    { char: '可', pinyin: 'kě' },
+    { char: '永', pinyin: 'yǒng' },
+    { char: '洺', pinyin: 'ming' },
+    { char: '杉', pinyin: 'shān' },
+    { char: '津', pinyin: 'jīn' },
+    { char: '林', pinyin: 'lin' },
+    { char: '玄', pinyin: 'xuán' },
+    { char: '一', pinyin: 'yī' },
+    { char: '二', pinyin: 'èr' },
+    { char: '三', pinyin: 'sān' },
+    { char: '四', pinyin: 'sì' },
+    { char: '五', pinyin: 'wǔ' },
+    { char: '六', pinyin: 'liù' },
+    { char: '七', pinyin: 'qī' },
+    { char: '八', pinyin: 'bā' },
+    { char: '九', pinyin: 'jiǔ' },
+    { char: '十', pinyin: 'shí' },
+    { char: '口', pinyin: 'kǒu' },
+    { char: '手', pinyin: 'shǒu' },
+    { char: '足', pinyin: 'zú' },
+    { char: '耳', pinyin: 'ěr' },
+    { char: '目', pinyin: 'mù' },
+    { char: '鼻', pinyin: 'bí' },
+    { char: '心', pinyin: 'xīn' },
+    { char: '門', pinyin: 'mén' },
+    { char: '天', pinyin: 'tiān' },
+    { char: '地', pinyin: 'dì' },
+    { char: '上', pinyin: 'shàng' },
+    { char: '下', pinyin: 'xià' },
+    { char: '左', pinyin: 'zuǒ' },
+    { char: '右', pinyin: 'yòu' },
+    { char: '中', pinyin: 'zhōng' },
+    { char: '前', pinyin: 'qián' },
+    { char: '後', pinyin: 'hòu' },
+    { char: '東', pinyin: 'dōng' },
+    { char: '西', pinyin: 'xī' },
+    { char: '南', pinyin: 'nán' },
+    { char: '北', pinyin: 'běi' },
+    { char: '來', pinyin: 'lái' },
+    { char: '去', pinyin: 'qù' },
+    { char: '出', pinyin: 'chū' },
+    { char: '入', pinyin: 'rù' },
+    { char: '年', pinyin: 'nián' },
+    { char: '月', pinyin: 'yuè' },
+    { char: '兒', pinyin: 'ér' },
+    { char: '女', pinyin: 'nǚ' },
+    { char: '子', pinyin: 'zǐ' },
+    { char: '父', pinyin: 'fù' },
+    { char: '母', pinyin: 'mǔ' },
+    { char: '兄', pinyin: 'xiōng' },
+    { char: '弟', pinyin: 'dì' },
+    { char: '姐', pinyin: 'jiě' },
+    { char: '妹', pinyin: 'mèi' },
+    { char: '家', pinyin: 'jiā' },
+    { char: '國', pinyin: 'guó' },
+    { char: '文', pinyin: 'wén' },
+    { char: '字', pinyin: 'zì' },
+    { char: '書', pinyin: 'shū' },
+    { char: '本', pinyin: 'běn' },
+    { char: '筆', pinyin: 'bǐ' },
+    { char: '紙', pinyin: 'zhǐ' },
+    { char: '畫', pinyin: 'huà' },
+    { char: '聽', pinyin: 'tīng' },
+    { char: '說', pinyin: 'shuō' },
+    { char: '讀', pinyin: 'dú' },
+    { char: '寫', pinyin: 'xiě' },
+    { char: '坐', pinyin: 'zuò' },
+    { char: '站', pinyin: 'zhàn' },
+    { char: '走', pinyin: 'zǒu' },
+    { char: '跑', pinyin: 'pǎo' },
+    { char: '飛', pinyin: 'fēi' },
+    { char: '吃', pinyin: 'chī' },
+    { char: '喝', pinyin: 'hē' },
+    { char: '飯', pinyin: 'fàn' },
+    { char: '菜', pinyin: 'cài' },
+    { char: '茶', pinyin: 'chá' },
+    { char: '酒', pinyin: 'jiǔ' },
+    { char: '魚', pinyin: 'yú' },
+    { char: '肉', pinyin: 'ròu' },
+    { char: '蛋', pinyin: 'dàn' },
+    { char: '花', pinyin: 'huā' },
+    { char: '草', pinyin: 'cǎo' },
+    { char: '樹', pinyin: 'shù' },
+    { char: '林', pinyin: 'lín' },
+    { char: '森', pinyin: 'sēn' },
+    { char: '山', pinyin: 'shān' },
+    { char: '川', pinyin: 'chuān' },
+    { char: '石', pinyin: 'shí' },
+    { char: '土', pinyin: 'tǔ' },
+    { char: '金', pinyin: 'jīn' },
+    { char: '木', pinyin: 'mù' },
+    { char: '車', pinyin: 'chē' },
+    { char: '馬', pinyin: 'mǎ' },
+    { char: '牛', pinyin: 'niú' },
+    { char: '羊', pinyin: 'yáng' },
+    { char: '狗', pinyin: 'gǒu' },
+    { char: '貓', pinyin: 'māo' },
+    { char: '鳥', pinyin: 'niǎo' },
+    { char: '雲', pinyin: 'yún' },
+    { char: '雨', pinyin: 'yǔ' },
+    { char: '風', pinyin: 'fēng' },
+    { char: '電', pinyin: 'diàn' },
+    { char: '光', pinyin: 'guāng' },
+    { char: '明', pinyin: 'míng' },
+    { char: '亮', pinyin: 'liàng' },
+    { char: '黑', pinyin: 'hēi' },
+    { char: '白', pinyin: 'bái' },
+    { char: '紅', pinyin: 'hóng' },
+    { char: '綠', pinyin: 'lǜ' },
+    { char: '藍', pinyin: 'lán' },
+    { char: '黃', pinyin: 'huáng' },
+    { char: '色', pinyin: 'sè' },
+    { char: '新', pinyin: 'xīn' },
+    { char: '舊', pinyin: 'jiù' },
+    { char: '長', pinyin: 'cháng' },
+    { char: '短', pinyin: 'duǎn' },
+    { char: '高', pinyin: 'gāo' },
+    { char: '低', pinyin: 'dī' },
+    { char: '多', pinyin: 'duō' },
+    { char: '少', pinyin: 'shǎo' },
+    { char: '好', pinyin: 'hǎo' },
+    { char: '壞', pinyin: 'huài' },
+    { char: '美', pinyin: 'měi' },
+    { char: '醜', pinyin: 'chǒu' },
+    { char: '快', pinyin: 'kuài' },
+    { char: '慢', pinyin: 'màn' },
+    { char: '冷', pinyin: 'lěng' },
+    { char: '熱', pinyin: 'rè' },
+    { char: '暖', pinyin: 'nuǎn' },
+    { char: '開', pinyin: 'kāi' },
+    { char: '關', pinyin: 'guān' },
+    { char: '問', pinyin: 'wèn' },
+    { char: '答', pinyin: 'dá' },
+    { char: '道', pinyin: 'dào' },
+    { char: '路', pinyin: 'lù' },
+    { char: '街', pinyin: 'jiē' },
+    { char: '樓', pinyin: 'lóu' },
+    { char: '房', pinyin: 'fáng' },
+    { char: '間', pinyin: 'jiān' },
+    { char: '窗', pinyin: 'chuāng' },
+    { char: '桌', pinyin: 'zhuō' },
+    { char: '椅', pinyin: 'yǐ' },
+    { char: '床', pinyin: 'chuáng' },
+    { char: '衣', pinyin: 'yī' },
+    { char: '褲', pinyin: 'kù' },
+    { char: '鞋', pinyin: 'xié' },
+    { char: '帽', pinyin: 'mào' },
+    { char: '碗', pinyin: 'wǎn' },
+    { char: '杯', pinyin: 'bēi' },
+    { char: '刀', pinyin: 'dāo' },
+    { char: '叉', pinyin: 'chā' },
+    { char: '錢', pinyin: 'qián' },
+    { char: '店', pinyin: 'diàn' },
+    { char: '買', pinyin: 'mǎi' },
+    { char: '賣', pinyin: 'mài' },
+    { char: '工', pinyin: 'gōng' },
+    { char: '作', pinyin: 'zuò' },
+    { char: '教', pinyin: 'jiào' },
+    { char: '師', pinyin: 'shī' },
+    { char: '生', pinyin: 'shēng' },
+    { char: '醫', pinyin: 'yī' },
+    { char: '護', pinyin: 'hù' },
+    { char: '警', pinyin: 'jǐng' },
+    { char: '官', pinyin: 'guān' },
+    { char: '民', pinyin: 'mín' },
+    { char: '公', pinyin: 'gōng' },
+    { char: '私', pinyin: 'sī' },
+    { char: '物', pinyin: 'wù' },
+    { char: '事', pinyin: 'shì' },
+    { char: '理', pinyin: 'lǐ' },
+    { char: '法', pinyin: 'fǎ' },
+    { char: '真', pinyin: 'zhēn' },
+    { char: '假', pinyin: 'jiǎ' },
+    { char: '常', pinyin: 'cháng' },
+    { char: '變', pinyin: 'biàn' },
+    { char: '世', pinyin: 'shì' },
+    { char: '界', pinyin: 'jiè' },
+    { char: '和', pinyin: 'hé' },
+    { char: '平', pinyin: 'píng' },
+    { char: '力', pinyin: 'lì' },
+    { char: '氣', pinyin: 'qì' },
+    { char: '神', pinyin: 'shén' },
+    { char: '靈', pinyin: 'líng' },
+    { char: '精', pinyin: 'jīng' },
+    { char: '彩', pinyin: 'cǎi' },
+    { char: '星', pinyin: 'xīng' },
+    { char: '期', pinyin: 'qī' },
+    { char: '昨', pinyin: 'zuó' },
+    { char: '今', pinyin: 'jīn' },
+    { char: '早', pinyin: 'zǎo' },
+    { char: '晚', pinyin: 'wǎn' },
+    { char: '時', pinyin: 'shí' },
+    { char: '刻', pinyin: 'kè' },
+    { char: '分', pinyin: 'fēn' },
+    { char: '秒', pinyin: 'miǎo' },
+    { char: '點', pinyin: 'diǎn' },
+    { char: '鐘', pinyin: 'zhōng' },
+    { char: '病', pinyin: 'bìng' },
+    { char: '痛', pinyin: 'tòng' },
+    { char: '康', pinyin: 'kāng' },
+    { char: '健', pinyin: 'jiàn' },
+    { char: '哭', pinyin: 'kū' },
+    { char: '笑', pinyin: 'xiào' },
+    { char: '喜', pinyin: 'xǐ' },
+    { char: '怒', pinyin: 'nù' },
+    { char: '哀', pinyin: 'āi' },
+    { char: '樂', pinyin: 'lè' },
+    { char: '情', pinyin: 'qíng' },
+    { char: '感', pinyin: 'gǎn' },
+    { char: '謝', pinyin: 'xiè' },
+    { char: '請', pinyin: 'qǐng' },
+    { char: '幫', pinyin: 'bāng' },
+    { char: '助', pinyin: 'zhù' },
+    { char: '送', pinyin: 'sòng' },
+    { char: '收', pinyin: 'shōu' },
+    { char: '找', pinyin: 'zhǎo' },
+    { char: '給', pinyin: 'gěi' },
+    { char: '拿', pinyin: 'ná' },
+    { char: '放', pinyin: 'fàng' },
+    { char: '住', pinyin: 'zhù' },
+    { char: '行', pinyin: 'xíng' },
+    { char: '到', pinyin: 'dào' },
+    { char: '離', pinyin: 'lí' },
+    { char: '邊', pinyin: 'biān' },
+    { char: '旁', pinyin: 'páng' },
+    { char: '外', pinyin: 'wài' },
+    { char: '內', pinyin: 'nèi' },
+    { char: '米', pinyin: 'mǐ' },
+    { char: '面', pinyin: 'miàn' },
+    { char: '糖', pinyin: 'táng' },
+    { char: '鹽', pinyin: 'yán' },
+    { char: '甜', pinyin: 'tián' },
+    { char: '酸', pinyin: 'suān' },
+    { char: '苦', pinyin: 'kǔ' },
+    { char: '辣', pinyin: 'là' },
+    { char: '香', pinyin: 'xiāng' },
+    { char: '臭', pinyin: 'chòu' },
+    { char: '厚', pinyin: 'hòu' },
+    { char: '薄', pinyin: 'báo' },
+    { char: '平', pinyin: 'píng' },
+    { char: '直', pinyin: 'zhí' },
+    { char: '曲', pinyin: 'qū' },
+    { char: '圓', pinyin: 'yuán' },
+    { char: '方', pinyin: 'fāng' },
+    { char: '線', pinyin: 'xiàn' },
+    { char: '體', pinyin: 'tǐ' },
+    { char: '影', pinyin: 'yǐng' },
+    { char: '聲', pinyin: 'shēng' },
+    { char: '音', pinyin: 'yīn' },
+    { char: '靜', pinyin: 'jìng' },
+    { char: '動', pinyin: 'dòng' },
+    { char: '老', pinyin: 'lǎo' },
+    { char: '幼', pinyin: 'yòu' },
+    { char: '帥', pinyin: 'shuài' },
+    { char: '樂', pinyin: 'lè' }
+];
+
+        // --- 2. 獎勵與結清狀態變數 ---
+        let totalReward = 0.00; // 累積金額
+        const REWARD_PER_CHAR = 0.20; // 寫對一題獎勵 0.2 元
+        let clearClickCount = 0; // 結清按鈕點擊計數器
+        const CLEAR_REQUIRED_CLICKS = 3; // 結清所需的點擊次數
+
+        // --- 3. 初始化與主要功能 ---
+
+        let writer;
+        let currentCharObj = CHARACTER_SET[0];
+        const width = Math.min(window.innerWidth - 40, 300); 
+
+        // 載入第一個字並初始化
+        initializeWriter();
+        updateRewardDisplay(); // 初始化獎勵顯示
+
+        function getPinyin(char) {
+            const item = CHARACTER_SET.find(item => item.char === char);
+            return item ? item.pinyin : '???';
+        }
+        
+        function initializeWriter() {
+            writer = HanziWriter.create('character-target-div', currentCharObj.char, {
+                width: width,
+                height: width,
+                padding: 5,
+                showOutline: true,
+                strokeAnimationSpeed: 1, 
+                delayBetweenStrokes: 500,
+                radicalColor: '#337ab7',
+                strokeColor: '#000000',
+                showHintAfterMisses: 1,
+                highlightOnVariation: true,
+                onLoadCharDataSuccess: function(data) {
+                    document.getElementById('status-message').innerText = '字體載入完成，請開始練習';
+                    updateDisplay(currentCharObj.char, currentCharObj.pinyin);
+                },
+                onLoadCharDataError: function(error) {
+                    document.getElementById('status-message').innerText = '載入失敗，請檢查網路或字體是否為標準字';
+                    updateDisplay('載入失敗', 'Error');
+                }
+            });
+        }
+
+        // 更新 UI 顯示 (漢字和拼音)
+        function updateDisplay(char, pinyin) {
+            document.getElementById('current-char-display').innerText = char;
+            document.getElementById('pinyin-display').innerText = pinyin;
+        }
+        
+        // 更新獎勵金額顯示
+        function updateRewardDisplay() {
+            // toFixed(2) 確保顯示兩位小數
+            document.getElementById('reward-amount').innerText = totalReward.toFixed(2);
+        }
+
+        function loadNewCharacter(char, pinyin) {
+            if (!char || char.length !== 1) {
+                alert("請輸入單一漢字!");
+                return;
+            }
+            
+            currentCharObj = { char, pinyin };
+            writer.setCharacter(char); 
+            updateDisplay(char, pinyin);
+            resetWriter(); 
+        }
+
+        // --- 4. 獎勵動畫與累計邏輯 ---
+
+        function triggerCoinAnimation() {
+            const container = document.getElementById('coin-area');
+            const coin = document.createElement('div');
+            coin.className = 'coin-animation';
+            coin.innerText = '💰';
+            
+            // 隨機調整起始位置，讓動畫更活潑
+            const randomX = Math.random() * 50 - 25; // -25 to 25
+            const randomY = Math.random() * 50 - 25; // -25 to 25
+            coin.style.transform = `translate(${randomX}px, ${randomY}px) scale(1)`;
+
+            container.appendChild(coin);
+            
+            // 移除動畫元素，釋放記憶體
+            setTimeout(() => {
+                coin.remove();
+            }, 1000); 
+
+            // 累計金額
+            totalReward += REWARD_PER_CHAR;
+            updateRewardDisplay();
+        }
+
+        // --- 5. 三段式結清邏輯 ---
+
+        function clearReward() {
+            const clearButton = document.getElementById('clear-button');
+            clearClickCount++;
+            
+            if (clearClickCount < CLEAR_REQUIRED_CLICKS) {
+                // 第一、二次點擊
+                clearButton.innerText = `💸 結清 (${clearClickCount}/${CLEAR_REQUIRED_CLICKS})`;
+                document.getElementById('status-message').innerText = `請再按 ${CLEAR_REQUIRED_CLICKS - clearClickCount} 次進行結算。`;
+            } else {
+                // 第三次點擊：歸零
+                alert(`恭喜結算！本次總金額為 ${totalReward.toFixed(2)} 元。`);
+                totalReward = 0.00;
+                clearClickCount = 0;
+                updateRewardDisplay();
+                clearButton.innerText = `💸 結清 (0/${CLEAR_REQUIRED_CLICKS})`;
+                document.getElementById('status-message').innerText = '獎勵已歸零，繼續練習吧！';
+            }
+        }
+
+
+        // --- 6. 原有的練習與題目功能 ---
+
+        function getRandomCharacter() {
+            const index = Math.floor(Math.random() * CHARACTER_SET.length);
+            const newCharObj = CHARACTER_SET[index];
+            loadNewCharacter(newCharObj.char, newCharObj.pinyin);
+            document.getElementById('status-message').innerText = '🎲 隨機新題目已選定！';
+        }
+
+        function loadInputCharacter() {
+            const input = document.getElementById('char-input').value.trim();
+            if (input && input.length === 1) {
+                const pinyin = getPinyin(input);
+                loadNewCharacter(input, pinyin);
+                document.getElementById('char-input').value = ''; 
+                document.getElementById('status-message').innerText = `已載入新字：${input}`;
+            } else {
+                alert("請輸入單一漢字進行練習。");
+            }
+        }
+        
+        function speakCharacter() {
+            if ('speechSynthesis' in window) {
+                const text = currentCharObj.char + ' ' + currentCharObj.pinyin;
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'zh-TW'; 
+                
+                const voices = window.speechSynthesis.getVoices();
+                const chineseVoice = voices.find(voice => voice.lang.startsWith('zh-'));
+                if (chineseVoice) {
+                    utterance.voice = chineseVoice;
+                }
+                
+                window.speechSynthesis.speak(utterance);
+            } else {
+                alert('您的瀏覽器不支持語音發聲功能。');
+            }
+        }
+        
+        function animateCharacter() {
+            document.getElementById('status-message').innerText = '👀 觀察筆順...';
+            writer.animateCharacter();
+        }
+
+        function startQuiz() {
+            document.getElementById('status-message').innerText = '✍️ 請開始書寫...';
+            writer.quiz({
+                onMistake: function(strokeData) {
+                    document.getElementById('status-message').innerText = '❌ 筆順或方向錯誤！';
+                    document.getElementById('status-message').style.color = 'red';
+                    if (navigator.vibrate) navigator.vibrate(200);
+                },
+                onCorrectStroke: function(strokeData) {
+                    document.getElementById('status-message').innerText = '✅ 正確！繼續下一筆';
+                    document.getElementById('status-message').style.color = 'green';
+                },
+                onComplete: function(summaryData) {
+                    // 寫完且正確時，觸發獎勵機制
+                    document.getElementById('status-message').innerText = '🎉 太棒了！練習完成！獲得金幣！';
+                    document.getElementById('status-message').style.color = '#2ecc71';
+                    triggerCoinAnimation(); // 執行金幣動畫和累計
+                }
+            });
+        }
+
+        function resetWriter() {
+            document.getElementById('status-message').innerText = '準備就緒';
+            document.getElementById('status-message').style.color = '#555';
+            writer.setCharacter(currentCharObj.char);
+            // 重置結清按鈕狀態
+            clearClickCount = 0;
+            document.getElementById('clear-button').innerText = `💸 結清 (0/${CLEAR_REQUIRED_CLICKS})`;
+        }
+
+    </script>
+</body>
+</html>
